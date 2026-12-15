@@ -195,8 +195,9 @@ public:
     void RecalcPaintBox();
 
     // A secondary window smaller than the main window (a dialog box) is shown
-    // over the main window at the main window's scale, as on a desktop,
-    // instead of filling the screen. Only when the "-subwindow" option is
+    // over the main window, centred, at one and a half times the main
+    // window's scale (capped to its area) so that its buttons are easy to
+    // touch, instead of filling the screen. Only when the "-subwindow" option is
     // "overlay" (set by the flavors whose games need it).
     bool IsOverlayWindow() const;
 

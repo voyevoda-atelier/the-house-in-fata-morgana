@@ -84,12 +84,39 @@
 
 std::string TVPGetCurrentLanguage();
 
+// First line of a "language.txt" file, without spaces or control
+// characters; empty when the file is missing. A UTF-8 byte order mark, which
+// some editors write, is skipped.
+[[maybe_unused]] static std::string ReadFataLanguageFile(
+    const std::string &path) {
+    std::string language;
+    if(FILE *f = fopen(path.c_str(), "rb")) {
+        char buf[64];
+        const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+        fclose(f);
+        size_t i = 0;
+        if(n >= 3 && (unsigned char)buf[0] == 0xEF &&
+           (unsigned char)buf[1] == 0xBB && (unsigned char)buf[2] == 0xBF)
+            i = 3;
+        for(; i < n; ++i) {
+            const unsigned char c = (unsigned char)buf[i];
+            if(c == '\n' || c == '\r')
+                break;
+            if(c > ' ')
+                language += (char)c;
+        }
+    }
+    return language;
+}
+
 // The House in Fata Morgana picks its language archive (data_<code>.xp3)
-// from the "-language" option, and failing that from Steam.getLanguage(),
-// which our Steam stand-in answers with "English". On Windows Steam gives
-// the language chosen in the Steam client; here the phone's language plays
-// that part. A file "language.txt" next to data.xp3 holding one of the
-// game's codes (en, fr, jp, it, ko, pt-br, ru, zh) overrides it.
+// from the "-language" option, and failing that from Steam.getLanguage()
+// when its Steam plugin is loaded. krkr2 builds no Steam plugin (the
+// stand-in in plugins/steam is not compiled), so the option is always set
+// here. On Windows Steam gives the language chosen in the Steam client;
+// here the phone's language plays that part. A file "language.txt" next to
+// data.xp3 holding one of the game's codes (en, fr, jp, it, ko, pt-br, ru,
+// zh) overrides it.
 [[maybe_unused]] static void ApplyFataOptions(const std::string &gameFile) {
     if(!PackageEndsWith(".fata"))
         return;
@@ -97,20 +124,9 @@ std::string TVPGetCurrentLanguage();
     const size_t slash = gameFile.find_last_of('/');
     if(slash != std::string::npos) {
         const std::string path = gameFile.substr(0, slash) + "/language.txt";
-        if(FILE *f = fopen(path.c_str(), "rb")) {
-            char buf[64];
-            const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
-            fclose(f);
-            for(size_t i = 0; i < n; ++i) {
-                const unsigned char c = (unsigned char)buf[i];
-                if(c == '\n' || c == '\r')
-                    break;
-                if(c > ' ')
-                    language += (char)c;
-            }
-            if(!language.empty())
-                source = path;
-        }
+        language = ReadFataLanguageFile(path);
+        if(!language.empty())
+            source = path;
     }
     if(language.empty()) {
         // Android locale "fr_FR", "ja_JP", "pt_BR"... -> the game's codes.
@@ -146,8 +162,9 @@ std::string TVPGetCurrentLanguage();
 
     // The game's yes/no box is a small borderless window that Windows shows
     // over the game. The port otherwise fills the screen with any window, so
-    // the box was stretched across a black screen. Show it over the game at
-    // the game's scale instead (TVPWindow.cpp). Other flavors keep the old
+    // the box was stretched across a black screen. Show it over the game
+    // instead, centred, at one and a half times the game's scale so that its
+    // buttons are easy to touch (TVPWindow.cpp). Other flavors keep the old
     // behaviour.
     TVPSetCommandLine(TJS_W("-subwindow"), TJS_W("overlay"));
 
