@@ -60,8 +60,35 @@ void TVPReleaseFontLibrary() {
 // requested weight and slant; this table keeps one file per name, and used
 // to keep whichever came last, so the order in which a directory was listed
 // decided whether a game's text came out in the regular, bold or italic
-// face. Keep the face closest to an upright normal weight instead; bold and
-// italic text is then synthesised from it, as for single-file families.
+// face. Keep the face Windows would pick for a plain request instead: bold
+// and italic text is then synthesised from it, as for single-file families.
+//
+// FreeType's family_name is the typographic family (name ID 16) when the
+// font has one, so it gathers faces that Windows lists under other names:
+// "Libre Franklin Medium" and "Libre Franklin Black" both have the
+// typographic family "Libre Franklin", which on Windows (name ID 1) is only
+// the Bold and Bold Italic files. A face registered under a name that is
+// not its Windows family name therefore ranks after every face whose
+// Windows family name it is; within each group, the upright face closest to
+// normal weight wins.
+static ttstr TVPWindowsFamilyName(FT_Face face) {
+    const FT_UInt count = FT_Get_Sfnt_Name_Count(face);
+    for(FT_UInt j = 0; j < count; ++j) {
+        FT_SfntName name;
+        if(FT_Get_Sfnt_Name(face, j, &name) ||
+           name.name_id != TT_NAME_ID_FONT_FAMILY ||
+           name.platform_id != TT_PLATFORM_MICROSOFT ||
+           name.encoding_id != TT_MS_ID_UNICODE_CS ||
+           name.language_id != TT_MS_LANGID_ENGLISH_UNITED_STATES)
+            continue;
+        std::vector<tjs_char> tmp(name.string_len / 2 + 1);
+        for(FT_UInt k = 0; k < name.string_len / 2; ++k)
+            tmp[k] = (name.string[k * 2] << 8) | name.string[k * 2 + 1];
+        return ttstr(&tmp.front());
+    }
+    return ttstr();
+}
+
 static int TVPFontFaceRank(FT_Face face) {
     int weight = (face->style_flags & FT_STYLE_FLAG_BOLD) ? 700 : 400;
     if(const auto *os2 =
@@ -70,6 +97,14 @@ static int TVPFontFaceRank(FT_Face face) {
             weight = os2->usWeightClass;
     const int distance = weight > 400 ? weight - 400 : 400 - weight;
     return ((face->style_flags & FT_STYLE_FLAG_ITALIC) ? 1000 : 0) + distance;
+}
+
+// Rank of a face registered under its FreeType family_name.
+static int TVPFamilyNameRank(FT_Face face) {
+    const ttstr windowsName = TVPWindowsFamilyName(face);
+    const bool otherName = !windowsName.IsEmpty() &&
+        windowsName != ttstr((tjs_nchar *)face->family_name);
+    return (otherName ? 10000 : 0) + TVPFontFaceRank(face);
 }
 
 static void TVPAddFontName(const ttstr &name,
@@ -161,7 +196,7 @@ static int TVPInternalEnumFonts(
                 info.Path = FontPath;
                 info.Index = i;
                 info.Getter = getter;
-                info.Rank = TVPFontFaceRank(fontface);
+                info.Rank = TVPFamilyNameRank(fontface);
                 TVPAddFontName(fontname, info);
             }
             ++faceCount;
