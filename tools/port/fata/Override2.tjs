@@ -1,0 +1,180 @@
+// Override2.tjs - The House in Fata Morgana on touch screens (krkr2 Android port)
+//
+// Loaded by the game's own Initialize.tjs ("Override2.tjs" next to the data),
+// right after the main window has been created. Nothing in the game's archives
+// is changed.
+//
+// The quick menus (bottom right: commands, right: save, left: settings,
+// top: system) slide in when the mouse cursor enters their area; with a mouse
+// the user then clicks a button. A finger has no hover: the engine delivers a
+// tap as "move, press, release" at once, so the move reveals the menu and the
+// press and release of the same tap land on whatever button slides under the
+// finger (the "hide text" button, typically, which blanks the text window).
+//
+// Here the tap that reveals a quick menu does nothing else: neither a menu
+// button nor the text underneath reacts to it. A second tap acts normally.
+// With a mouse the move that reveals a menu is never immediately followed by
+// a press, so nothing changes.
+//
+// Second fault, also hidden by a mouse: every move inside a menu's area
+// restarts its slide-in animation, even when the menu is already fully out,
+// and the button actions refuse to hide a menu while it "moves". With a
+// finger the move and the press arrive together, before the animation timer
+// can notice that there is nothing to do, so the "hide text" button left its
+// menu on screen; the menu then came back with the text, and the next tap
+// on the click-wait mark (which lies inside that button's 132 x 90 area)
+// hid the text again, then the next one restored it, and so on. Here an
+// animation that has nothing left to do is finished at once.
+//
+// Third fix, not about touch: one music cue of the French script names its
+// track by a translated title that no file has (chapter 5); the game then
+// logs "not found" and plays nothing, on Windows too. The cue is redirected
+// to the track's file (FataBgmNameFix below).
+
+class FataTouchQuickMenuGuard
+{
+	var win;
+	var origMove, origDown, origUp, origPrimaryClick;
+	var revealed = 0;     // quick menus revealed by the last move (bit mask)
+	var pressed = false;  // a press is in progress
+	var blocking = false; // the current press revealed a quick menu: swallow it
+
+	function FataTouchQuickMenuGuard(w)
+	{
+		win = w;
+		origMove = w.onMouseMove;
+		origDown = w.onMouseDown;
+		origUp = w.onMouseUp;
+		origPrimaryClick = w.onPrimaryClick;
+		w.onMouseMove = this.onMouseMove;
+		w.onMouseDown = this.onMouseDown;
+		w.onMouseUp = this.onMouseUp;
+		w.onPrimaryClick = this.onPrimaryClick;
+
+		var names = [
+			"configQExecMenuClick", "historyQExecMenuClick", "saveQExecMenuClick",
+			"loadQExecMenuClick", "voiceQExecMenuClick", "skipQExecMenuClick",
+			"autoQExecMenuClick", "eraseQExecMenuClick", "menuQExecMenuClick",
+			"upPageQSaveMenuClick", "lEntryQSaveMenuClick", "rEntryQSaveMenuClick",
+			"downPageQSaveMenuClick",
+			"fullScrQConfigMenuClick", "windowQConfigMenuClick",
+			"readtxtOnQConfigMenuClick", "readtxtOffQConfigMenuClick",
+			"returnTopQSystemMenuClick", "exitQSystemMenuClick" ];
+		for (var i = 0; i < names.count; i++)
+		{
+			var n = names[i];
+			if (typeof w[n] == "Object" && w[n] !== null)
+				w[n] = (new FataTouchGuardedCall(this, w[n])).call;
+		}
+	}
+
+	function visibleMenus()
+	{
+		// Bit mask of the quick menus currently shown, among those set to
+		// appear when the pointer enters their area (mode 1; the others are
+		// never shown, or always shown, and their layers may serve the
+		// scenario for something else).
+		var mask = 0;
+		var msgs = win.fore.messages;
+		var s = win.sflags;
+		var ids = [ win.qmenuLayer_Exec, win.qmenuLayer_Save,
+			win.qmenuLayer_Config, win.qmenuLayer_System ];
+		var modes = [ s.qmenu_exec_mode, s.qmenu_save_mode,
+			s.qmenu_config_mode, s.qmenu_system_mode ];
+		for (var i = 0; i < ids.count; i++)
+		{
+			var n = ids[i];
+			if (modes[i] == 1 && typeof n == "Integer" && n >= 0 && n < msgs.count && msgs[n].visible)
+				mask |= 1 << i;
+		}
+		return mask;
+	}
+
+	function onMouseMove(x, y, shift)
+	{
+		if (!pressed) blocking = false; // a new gesture begins
+		var before = visibleMenus();
+		origMove(...);
+		revealed = visibleMenus() & ~before; // bits: commands, save, settings, system
+		settleMenus();
+	}
+
+	function menuLayer(n)
+	{
+		var msgs = win.fore.messages;
+		if (typeof n == "Integer" && n >= 0 && n < msgs.count) return msgs[n];
+		return void;
+	}
+
+	function settleMenus()
+	{
+		// Finish a slide-in animation whose menu is already in place (the
+		// game's own timer handler does the closing work, sliders included).
+		var l;
+		if (win.movemode_qexec == 1 && (l = menuLayer(win.qmenuLayer_Exec)) !== void && l.top <= 0)
+			win.onTimerMoveQExec();
+		if (win.movemode_qsave == 1 && (l = menuLayer(win.qmenuLayer_Save)) !== void && l.left <= 0)
+			win.onTimerMoveQSave();
+		if (win.movemode_qconf == 1 && (l = menuLayer(win.qmenuLayer_Config)) !== void && l.left >= 0)
+			win.onTimerMoveQConfig();
+		if (win.movemode_qsys == 1 && (l = menuLayer(win.qmenuLayer_System)) !== void && l.top >= 0)
+			win.onTimerMoveQSystem();
+	}
+
+	function onMouseDown(x, y, button, shift)
+	{
+		blocking = revealed != 0 && button == mbLeft;
+		if (blocking) dm("Touch: this tap reveals a quick menu (" + revealed + ") and does nothing else");
+		revealed = 0;
+		pressed = true;
+		origDown(...);
+	}
+
+	function onMouseUp(x, y, button, shift)
+	{
+		// The layers receive the release after this handler, so "blocking"
+		// stays set until the next gesture starts (see onMouseMove).
+		pressed = false;
+		origUp(...);
+	}
+
+	function onPrimaryClick()
+	{
+		if (blocking && pressed) return;
+		origPrimaryClick(...);
+	}
+}
+
+class FataTouchGuardedCall
+{
+	var guard, orig;
+	function FataTouchGuardedCall(g, o) { guard = g; orig = o; }
+	function call() { if (guard.blocking) return; return orig(...); }
+}
+
+class FataBgmNameFix
+{
+	// Track titles used by a translated script instead of the file name
+	// ($0xe8 is a small e with a grave accent: this file stays in ASCII).
+	var renamed = %[ ("Foule et rivi" + $0xe8 + "re") => "Crowd and river" ];
+	var bgm, orig;
+	function FataBgmNameFix(b)
+	{
+		bgm = b;
+		orig = b.playBuffer;
+		b.playBuffer = this.playBuffer;
+	}
+	function playBuffer(buf, storage, loop)
+	{
+		var to = renamed[storage];
+		if (to !== void) { dm("BGM: " + storage + " -> " + to); storage = to; }
+		return orig(buf, storage, loop);
+	}
+}
+
+global.fataBgmNameFix = new FataBgmNameFix(kag.bgm)
+	if typeof global.kag != "undefined" && typeof kag.bgm == "Object" && kag.bgm !== null
+		&& typeof global.fataBgmNameFix == "undefined";
+
+global.fataTouchQuickMenuGuard = new FataTouchQuickMenuGuard(kag)
+	if typeof global.kag != "undefined" && typeof global.fataTouchQuickMenuGuard == "undefined";

@@ -1,16 +1,18 @@
 # Port tools
 
-Small tools written while porting games to this engine. `marco/` is the one
-Marco & The Galaxy Dragon needs; the others were written for the Fate/stay
-night and Fate/hollow ataraxia port, which this repository is built on, and
-are kept as they are (they are documented with that port, in the
-[Fate repository](https://github.com/voyevoda-atelier/fate-stay-night-hollow-ataraxia)).
+Small tools written while porting games to this engine. `fata/` is the one
+The House in Fata Morgana needs. The others come from the ports this
+repository is built on and are kept as they are: `marco/` from the
+[Marco & The Galaxy Dragon port](https://github.com/voyevoda-atelier/marco-and-the-galaxy-dragon),
+the rest from the Fate/stay night and Fate/hollow ataraxia port (documented
+in the [Fate repository](https://github.com/voyevoda-atelier/fate-stay-night-hollow-ataraxia)).
 They contain **no game files**: the tools that read game data (archives,
 scripts, decryption filter, image layers) take it from **your own copy** of
 the games, given as an argument or through an environment variable.
 
 Requirements: Python 3 (standard library only); for `android/`, also `zsh`,
-`adb`, `ffmpeg` (icons) and `sips` (macOS, screenshots).
+`adb`, `ffmpeg` (icons) and `sips` (macOS, screenshots); `ffmpeg` also for
+`fata/make_icons.py`.
 
 ```
 tools/port/
@@ -18,6 +20,7 @@ tools/port/
 ├── fsn/       Fate/stay night
 ├── fha/       Fate/hollow ataraxia
 ├── marco/     Marco & The Galaxy Dragon
+├── fata/      The House in Fata Morgana
 └── android/   Android only: build environment, emulator and phone scripts, launcher icons
 ```
 
@@ -75,6 +78,14 @@ Keep a copy of your saves before replacing them.
 |---|---|
 | `make_patch2.py [out.xp3]` | Builds `patch2.xp3`, the Android script patch: one script written for this port, `patch2/execunityapp.tjs`, which replaces the game's script of that name so that the two Unity minigames (Windows programs) are skipped and the story goes on. It reads nothing from the game. The game mounts `patch2.xp3` after its own `patch.xp3` when it sits next to `data.xp3`. Same input, same bytes: the archive used in the tests had the SHA-256 `618678ad4ab7807000e50b36de5b3643ec886ada1e080727c8f907e26c4c4507`, which the script prints. |
 
+## `fata/` — The House in Fata Morgana
+
+| File | Purpose |
+|---|---|
+| `Override2.tjs` | The touch-screen fix, a script written for this port (ASCII, nothing copied from the game). Copy it **as it is** next to `data.xp3` on the phone: the game's own start-up script loads a file of that name from the game's folder, so no archive is built or changed. It makes the tap that reveals a quick menu do nothing else, finishes a menu animation that has nothing left to do (the "hide text" button could otherwise leave the screen without text), and redirects the one music cue of the French script that names its track by a translated title. Details: [the game page](../../docs/port/games/the-house-in-fata-morgana.md#the-touch-screen-fix-override2tjs). |
+| `check_refs.py <game folder> [language]` | Lists the file references (`storage`, `rule`, `graphic`…) of a language's scenarios that no archive holds; reads `data.xp3` and `data_<language>.xp3` of your copy in place. Used to find the misnamed music cue; the other names it reports are examples, uncalled macros or names built at run time. |
+| `make_icons.py <game folder or title .jpg> <res folder> [preview folder]` | Makes the launcher icons of the `fata` flavor from the French title screen of your copy (read from `data_fr.xp3`). Gives the same bytes as the icons in `platforms/android/app/res-fata` with ffmpeg 9.1. |
+
 ## `android/` — Android only
 
 `zsh` scripts; they source `android-env.sh` when it is present. Device: the
@@ -95,5 +106,6 @@ Screenshots and logs go to `OUT` (default `./logs/runs`).
 The launcher icons this script produced are committed in
 `platforms/android/app/res` and `res-fha` (the two Fate title logos, which
 belong to TYPE-MOON). The Marco & The Galaxy Dragon icon in `res-marco` was
-made by another script, not included. These launcher icons are the only game
+made by another script, not included; The House in Fata Morgana icon in
+`res-fata` by `fata/make_icons.py`. These launcher icons are the only game
 artwork in the repository.
