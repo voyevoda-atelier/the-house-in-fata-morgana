@@ -1,294 +1,227 @@
 # Engine changes
 
-What this repository adds to the engine for Marco & The Galaxy Dragon, on top
-of the Fate/stay night & Fate/hollow ataraxia port (its twenty earlier
-changes are documented in
-[that repository](https://github.com/voyevoda-atelier/fate-stay-night-hollow-ataraxia/blob/main/docs/port/engine-changes.md)).
-Twelve commits, made between 10 and 15 December 2026; several chapters below
-cover more than one. Each chapter gives the symptom, the cause, the fix, the
-files, the commits in this repository and how it was checked.
+What this repository adds for The House in Fata Morgana, on top of the
+Fate/stay night & Fate/hollow ataraxia port and the Marco & The Galaxy Dragon
+port (their changes are documented in the
+[Fate repository](https://github.com/voyevoda-atelier/fate-stay-night-hollow-ataraxia/blob/main/docs/port/engine-changes.md)
+and the [Marco repository](https://github.com/voyevoda-atelier/marco-and-the-galaxy-dragon/blob/main/docs/port/engine-changes.md)).
+Eight engine commits made on 15 December 2026, one comment correction, and
+the touch-screen fix that sits next to the game's data. Each chapter gives the
+symptom, the cause, the fix, the files, the commits in this repository and
+how it was checked.
 
-"The emulator" is an Android 17 emulator (arm64) set up like the phone,
-2448×1848 at 420 dpi, without sound output. Everything below was checked
-there. The game was then launched on the phone (a foldable Android phone,
-Android 17), where no defect was noticed; no chapter claims more than
-that for the phone.
-
-Most of these changes are not specific to the game: they help any Kirikiri Z
-game built on wamsoft's KAGEX scripts.
+"The emulator" is an Android 17 emulator (arm64) set up like a foldable
+phone's inner screen, app language French. The checks below were made
+there.
 
 ## Contents
 
-1. [A `marco` flavor and the executable's built-in options](#a-marco-flavor-and-the-executables-built-in-options)
-2. [`PackinOne.dll`](#packinonedll)
-3. [Data packs (`Scripts.loadDataPack`)](#data-packs-scriptsloaddatapack)
-4. [The rest of `layerExBTOA`](#the-rest-of-layerexbtoa)
-5. [`AlphaMovie`](#alphamovie)
-6. [`getLangName`](#getlangname)
-7. [A `WIN32Dialog` that loads](#a-win32dialog-that-loads)
-8. [`fstat.copyFile` with a missing source](#fstatcopyfile-with-a-missing-source)
-9. [Videos at full resolution](#videos-at-full-resolution)
-10. [The WMV seek crash](#the-wmv-seek-crash)
-11. [`Layer.modulate`](#layermodulate)
-12. [Text renderer: alignment and font size](#text-renderer-alignment-and-font-size)
-13. [Launcher icon](#launcher-icon)
+1. [A `fata` flavor: data folder, language, no Steam](#a-fata-flavor-data-folder-language-no-steam)
+2. [`AdjustMoni.dll`](#adjustmonidll)
+3. [Fonts: keep the regular face](#fonts-keep-the-regular-face)
+4. [Fonts: the Windows family name first](#fonts-the-windows-family-name-first)
+5. [Modal windows are hidden when their loop ends](#modal-windows-are-hidden-when-their-loop-ends)
+6. [Small windows over the game, with their shape](#small-windows-over-the-game-with-their-shape)
+7. [Web addresses open in the browser](#web-addresses-open-in-the-browser)
+8. [The touch-screen fix (`Override2.tjs`)](#the-touch-screen-fix-override2tjs)
+9. [Launcher icon](#launcher-icon)
 
 ---
 
-## A `marco` flavor and the executable's built-in options
+## A `fata` flavor: data folder, language, no Steam
 
-Commit `70b77a9`.
+Commits `b1e1d79`, then `10ad294` (comments corrected, byte order mark).
 
-- **Symptom**: the game needs its own app and data folder; and run with the
-  Fate app, its start-up scripts went down Windows-only paths (a debug
-  console made of Win32 dialogs) and stopped.
-- **Cause**: a Kirikiri Z executable carries default options in a text block
-  (`readencoding`, `debugwin`, `wsrecreate`…), which the scripts read with
-  `System.getArgument`. krkr2 has no executable on Android and does not read
-  that block, so the scripts saw no options at all (for example no
-  `-debugwin=no`).
-- **Fix**: a Gradle flavor `marco` (application id `org.github.krkr2.marco`,
-  data folder `MarcoGalaxyDragon/`, own name and permission text), and, for
-  that package only, the same options set at start-up as the executable's:
-  `readencoding=Shift_JIS`, `debugwin=no`, `hkupdaterect=""`,
-  `wsrecreate=yes`, `ghcompact=yes`, `bitmapallocator=separateheap`,
-  `bitmapheapsize=0`. The executable's `steam=yes` is left out on purpose
-  (see [decisions](decisions.md#steam-stays-off)).
+- **Symptom**: the game needs its own app and data folder; started, it
+  stopped at start-up in its achievement script, on an undefined `Steam`.
+- **Cause**: the game's start-up script links `krkrsteam.dll` inside an error
+  handler and, when the link fails, sets `Steam` to void so that the rest of
+  the game skips Steam. krkr2 builds no Steam plugin and its `Plugins.link`
+  never fails, so `Steam` stayed undefined. The same script picks the language
+  archive from a `-language` option, or from Steam when its plugin is loaded.
+- **Fix**: a Gradle flavor `fata` (application id `org.github.krkr2.fata`,
+  data folder `FataMorgana/`, own name and permission text, a neutral
+  placeholder icon). For that package only, at start-up:
+  - `-language` from the first line of `language.txt` next to `data.xp3`
+    if present (a UTF-8 byte order mark is skipped), otherwise from the system's language (ja → `jp`, fr, it, ko,
+    pt → `pt-br`, ru, zh; English for anything else); the log says
+    "Game language: … (from …)";
+  - `-ovr` set to `global.Steam = void`. `-ovr` is the game's own option: its
+    start-up script evaluates it as TJS just before the first scenario. The
+    result is the state the game reaches on Windows when the Steam plugin
+    cannot load;
+  - `-subwindow=overlay` and `-shellurl=browser`, used by chapters 6 and 7.
+
+  `10ad294` corrects a comment that said a Steam stand-in answered the
+  language question (that stand-in, `cpp/plugins/steam`, is not compiled)
+  and two comments on the size of the yes/no box (chapter 6), and skips a
+  UTF-8 byte order mark at the start of `language.txt`: some editors write
+  one, and the game, not recognising the code, fell back to English.
 - **Files**: `cpp/core/environ/cocos2d/AppDelegate.cpp`,
-  `platforms/android/app/build.gradle`, `platforms/android/app/res-marco/values*/strings.xml`.
-- **Checked**: on the emulator the start-up scripts finish and the title
-  screen appears; the Fate flavors built too (not run on a device since).
+  `platforms/android/app/build.gradle`,
+  `platforms/android/app/res-fata/values*/strings.xml`.
+- **Checked**: on the emulator, logo, title screen and prologue in French
+  from the app's language; title in English with `language.txt`. Other
+  flavors do not run this code (package check).
 
-## `PackinOne.dll`
+## `AdjustMoni.dll`
 
-Commit `70b77a9`.
+Commit `8d93ffa`.
 
-- **Symptom**: the game links `PackinOne.dll`, which krkr2 did not know.
-- **Cause**: wamsoft's `PackinOne.dll` bundles fourteen plugins in one file
-  (addFont, csvParser, fstat, layerExBTOA, layerExImage, layerExRaster,
-  process, proxyfs, savestruct, scriptsEx, shrinkCopy, systemEx, tjsDataPack,
-  tlgSliceLoader).
-- **Fix**: linking `PackinOne.dll` loads the built-in modules it bundles that
-  krkr2 has: addFont, csvParser, fstat, layerExBTOA, layerExImage, saveStruct,
-  scriptsEx and tjsDataPack (new, below). layerExRaster, process, proxyfs,
-  shrinkCopy and systemEx are not implemented; tlgSliceLoader is not needed
-  by this game (its sprite images are never smaller than their layers).
-- **Files**: `cpp/core/plugin/ncbind.cpp`, `docs/reference/plugins.md`.
-- **Checked**: the game's scripts were searched for every call to the missing
-  modules: each is either checked first, inside an error handler, or in code
-  the game never runs (see the [game page](games/marco-and-the-galaxy-dragon.md#known-issues)).
+- **Symptom**: opening a yes/no box (saving over a slot, loading, quitting)
+  raised a script exception.
+- **Cause**: the box's script places it with `AdjustMoni(dictionary)`, the
+  one function of the game's `AdjustMoni.dll`, which krkr2 did not have.
+- **Fix**: a built-in `AdjustMoni.dll` module, written from what the Windows
+  plugin does as read in its machine code. It takes a first rectangle (to
+  choose a monitor) and a second one (`window2`, or `left2`/`top2` with
+  `right2`/`bottom2` or `width2`/`height2`); it moves the second so that it
+  stays on the monitor and returns `%[x, y]`; with no second rectangle it
+  returns the monitor's rectangle. krkr2 has one screen, so the monitor is
+  always the desktop. No code of the original plugin is copied.
+- **Files**: `cpp/plugins/AdjustMoni.cpp`, `cpp/plugins/CMakeLists.txt`.
+- **Checked**: on the emulator the yes/no box opens without exception when
+  saving, loading, returning to the title and quitting.
 
-## Data packs (`Scripts.loadDataPack`)
+## Fonts: keep the regular face
 
-Commits `70b77a9`, `d53595b`, `00dface`.
+Commit `c6fa935`.
 
-- **Symptom**: no character sprite could be shown. Sprites are described by
-  `.pbd` files (layer lists of the original layered images), which the
-  game's sprite script reads with `Scripts.loadDataPack`, a function of
-  `PackinOne.dll`.
-- **Cause**: the format is not published and no free implementation reading
-  it was found.
-- **Fix**: `Scripts.loadDataPack(storage, options)`, written from a
-  disassembly of the original module. A 16-byte header ("TJS/", compression
-  character, version, salt, cipher kind, IV length), then a body encrypted
-  with a ChaCha-based stream cipher (key: BLAKE2s of the IV keyed with the
-  salt; nonce: XXH32), compressed in LZ4 blocks, holding one serialized TJS
-  value whose type bytes are each followed by a check byte. **There is no
-  secret key**: everything needed is in each file (a game may pass an IV of
-  its own through the options; this one does not). Later commits: the
-  compression character `n` means "stored" (the original looks it up in the
-  table `n4`; every file of this game uses `4`), nesting and unpacked size
-  are bounded against malformed files (256 levels, 256 MiB), and a comment is
-  made precise. Saving data packs is not implemented: this game checks for
-  `saveDataPack` before saving with it and writes its usual `.ksd` saves
-  without it.
-- **Files**: `cpp/plugins/tjsDataPack.cpp` (new), `cpp/plugins/CMakeLists.txt`,
-  `docs/reference/plugins.md`.
-- **Checked**: a prototype of the same reader, written first, decoded the 102
-  `.pbd` files of the game with every check byte right, and the engine's
-  reader gave the same results on them; on the emulator, standing sprites
-  and the faces of the text window are shown.
+- **Symptom**: the French text came out in Libre Baskerville **Bold**.
+- **Cause**: the engine's font table keeps one file per family name, and kept
+  the last one added. The game ships Regular, Bold and Italic files of several
+  families (Libre Baskerville, Droid Serif, Merriweather), so the order in
+  which the directory listing returned them decided the face.
+- **Fix**: each face is ranked by its distance from an upright face of normal
+  weight (OS/2 weight class, italic flag); the lowest rank is kept, equal
+  ranks still let the later file win. Families shipped as a single file are
+  unaffected.
+- **Files**: `cpp/core/visual/FontImpl.cpp`, `cpp/core/visual/FontImpl.h`.
+- **Checked**: on the emulator, the prologue text in the regular face
+  (screenshots before and after).
 
-## The rest of `layerExBTOA`
+## Fonts: the Windows family name first
 
-Commit `70b77a9`.
+Commit `e51c27a`.
 
-- **Symptom**: an opaque video raised an exception at its first frame.
-- **Cause**: the video script calls `Layer.fillAlpha` for the frames of
-  opaque videos; krkr2's `layerExBTOA` only had `clipAlphaRect`.
-- **Fix**: `fillAlpha`, `copyRightBlueToLeftAlpha`, `copyBottomBlueToTopAlpha`
-  and `copyAlphaToProvince`, following wamsoft's free `layerExBTOA` source,
-  on the native layer interface, limited to the clip rectangle and the image.
-  `overwrapRect`, `fillByProvince`, `fillToProvince` are not implemented.
-- **Files**: `cpp/plugins/layerExBTOA.cpp`, `docs/reference/plugins.md`.
-- **Checked**: on the emulator, the title loop and the cutscenes are drawn.
+- **Symptom**: with the previous change alone, Marco & The Galaxy Dragon's
+  "Libre Franklin" would come out in Medium, where Windows uses Bold.
+- **Cause**: FreeType reports the typographic family (name ID 16) when a font
+  has one, so one name gathers faces that Windows lists as separate families.
+  On Windows (name ID 1) "Libre Franklin" is only the Bold and Bold Italic
+  files.
+- **Fix**: a face registered under a name that is not its Windows family name
+  ranks after every face whose Windows family name it is.
+- **Files**: `cpp/core/visual/FontImpl.cpp`, `cpp/core/visual/FontImpl.h`.
+- **Checked**: on the emulator, the font sample of Marco & The Galaxy Dragon's
+  settings is now Libre Franklin Bold, upright, as on Windows (before these
+  two commits the listing order gave Bold Italic). The House in Fata
+  Morgana's font families have no typographic name and are unaffected. The two
+  commits apply to every flavor.
 
-## `AlphaMovie`
+## Modal windows are hidden when their loop ends
 
-Commit `70b77a9` (provenance notes in `8b3d320`).
+Commit `bb822bd`.
 
-- **Symptom**: the game plays two `.amv` animations (speed lines over the
-  picture, used in 24 of its 33 scenarios), which krkr2 could not play.
-- **Fix**: [wamsoft/AlphaMovie](https://github.com/wamsoft/AlphaMovie)
-  (commit `0a91088`), licensed like the Kirikiri core, imported with the
-  changes krkr2 needs (module name, stream class), each marked "krkr2:". Its
-  author describes it as a reimplementation made from a decompilation of the
-  closed-source `AlphaMovie.dll`.
-- **Files**: `cpp/plugins/AlphaMovie.cpp` (new), `cpp/plugins/CMakeLists.txt`,
-  `docs/reference/plugins.md`.
-- **Checked**: on the emulator, both animations seen over their scenes, at
-  normal speed.
+- **Symptom**: after answering a yes/no box, the box stayed on screen and took
+  every touch.
+- **Cause**: on Windows a modal window is hidden when `showModal()` returns,
+  and the window below becomes current again; krkr2 left it visible and
+  current. KAG's stock dialog invalidates its window right after
+  `showModal()`, which hid the difference; this game keeps one dialog window
+  and reuses it.
+- **Fix**: the window is hidden at the end of its modal loop, as on Windows.
+- **Files**: `cpp/core/environ/impl/TVPWindow.cpp`.
+- **Checked**: on the emulator, after "yes" the save is written and the game
+  goes on; after "no" the box goes away and nothing happens.
 
-## `getLangName`
+## Small windows over the game, with their shape
 
-Commits `70b77a9`, `8b3d320`.
+Commit `e484d92`.
 
-- **Symptom**: the game's first start picks the text language from the
-  system's, through `System.getCurrentUILangName()` (`getLangName.dll`).
-  First missing, then, once added, always falling back to English.
-- **Cause**: the Windows plugin returns the English name of the language
-  ("French", "Japanese"…), which the game's scripts match against names such
-  as "japanese"; the first version here returned a locale tag ("fr-fr"),
-  which matched nothing.
-- **Fix**: map the language code of the Android locale to the same English
-  names (27 languages; the code itself is returned otherwise).
-- **Files**: `cpp/plugins/getLangName.cpp` (new), `cpp/plugins/CMakeLists.txt`,
-  `docs/reference/plugins.md`.
-- **Checked**: on the emulator, a French system gives French text (English
-  menus, as on Windows) and an English system English. Windows may name a
-  few languages more precisely (for example the two Chinese scripts); this
-  does not matter for this game.
+- **Symptom**: the yes/no box, a 317×117 borderless window, was stretched
+  across a black screen, with white specks where its image is transparent.
+- **Cause**: the port shows the current window full screen, whatever its
+  size, and moves the previous one off screen; `Window.setMaskRegion`, which
+  gives the box its shape on Windows, did nothing.
+- **Fix**: with the `-subwindow=overlay` option (set by the `fata` flavor
+  only), a secondary window smaller than the main one stays over it: the main
+  window is left on screen and the box is centred on the game at one and a
+  half times the game's scale, capped to the game's area, so that its 50×25
+  buttons are easy to touch. `setMaskRegion` is implemented for those windows
+  with a stencil made from the alpha of the window's primary layer; next to
+  the shape, cut-away pixels take the colour of a kept neighbour so that
+  smoothing leaves no light outline. The position asked by the script is
+  ignored: such windows are always centred.
+- **Files**: `cpp/core/environ/impl/TVPWindow.cpp`,
+  `cpp/core/environ/impl/TVPWindow.h`, `cpp/core/visual/WindowLayer.h`,
+  `cpp/core/visual/impl/WindowImpl.cpp`.
+- **Checked**: on the emulator, the box over the game with clean edges when
+  saving and loading; its buttons answer the finger. Other flavors keep the
+  previous behaviour (`setMaskRegion` still has no visible effect for them).
+  Why 1.5: [decisions](decisions.md#yesno-boxes-over-the-game-15-times-larger).
 
-## A `WIN32Dialog` that loads
+## Web addresses open in the browser
 
-Commit `70b77a9`.
+Commit `9a1b80a`.
 
-- **Symptom**: the game's scripts stopped while loading wamsoft's
-  `win32dialog.tjs` and the compatibility layer that builds a debug console
-  out of Win32 dialogs.
-- **Cause**: krkr2's `WIN32Dialog` class only had `messageBox`.
-- **Fix**: the members those scripts touch while loading (`Header`, `Items`,
-  `Bitmap` sub-classes, constructor, `open()` that answers "cancelled",
-  `close()`…). No dialog is ever shown.
-- **Files**: `cpp/plugins/win32dialog.cpp`, `docs/reference/plugins.md`.
-- **Checked**: on the emulator the start-up scripts go on to the title
-  screen. The class is also loaded when Fate/stay night starts; Fate was not
-  run on a device after this change.
+- **Symptom**: the button of the title screen's banner did nothing.
+- **Cause**: it calls `System.shellExecute` with a web address, which Windows
+  opens in the default browser; in krkr2 the function was a no-op.
+- **Fix**: with the `-shellurl=browser` option (set by the `fata` flavor
+  only), an `http` or `https` target is handed to the phone's browser (an
+  `ACTION_VIEW` intent through cocos2d's `openURL`); the log says
+  "shellExecute: opening …". Other targets, and other flavors, keep the
+  no-op.
+- **Files**: `cpp/core/base/impl/SystemImpl.cpp`,
+  `cpp/core/environ/cocos2d/AppDelegate.cpp`.
+- **Checked**: on the emulator the page opens in the browser and Back returns
+  to the game.
 
-## `fstat.copyFile` with a missing source
+## The touch-screen fix (`Override2.tjs`)
 
-Commit `6f9a0d3`.
+Commit `7e5f749` (with its two tools).
 
-- **Symptom**: the first autosave failed with an exception.
-- **Cause**: `copyFile` of a file that does not exist threw "Not supported
-  media type" (from the empty path it resolved to) instead of returning
-  false.
-- **Fix**: an unknown source makes `copyFile` and `copyFileNoNormalize`
-  return false.
-- **Files**: `cpp/plugins/fstat/main.cpp`.
-- **Checked**: on the emulator, autosaves without error.
-
-## Videos at full resolution
-
-Commit `37c1bb5`.
-
-- **Symptom**: the 1920×1080 cutscenes showed only their top-left quarter,
-  at full scale, in the top-left quarter of the screen. The 960×540 title
-  loop was fine.
-- **Cause**: the video player inherited from Kodi asks FFmpeg for
-  half-resolution decoding above 1400×720 at 30 frames per second, on every
-  platform here (the guard meant to limit it is never defined). FFmpeg 3.3.9
-  halves the size it reports before finding out that WMV3/VC-1 cannot be
-  decoded smaller: frames come out at 1920×1080, announced as 960×540, and
-  one quarter is copied.
-- **Fix**: never ask for half resolution.
-- **Files**: `cpp/core/movie/ffmpeg/FactoryCodec.cpp`.
-- **Checked**: on the emulator, cutscenes whole, title loop and still
-  pictures unchanged; one reading at 24 frames per second with no frame
-  dropped. For the two Fate games this changes nothing: their videos are
-  either below the threshold or in a format this setting does not
-  concern (checked from the files' formats, not on a device).
-
-## The WMV seek crash
-
-Commits `70b77a9` (first workaround), `6a07e5a` (fix).
-
-- **Symptom**: the app crashed in FFmpeg about 13 seconds after the title
-  loop started, during a forward seek past the last index entry of the WMV
-  file.
-- **Cause**: in FFmpeg 3.3.9, `ff_seek_frame_binary` declares `pos_min` and
-  `pos_max` with `av_uninit`; clang then drops the `index >= 0` test and the
-  code reads the index entry at -1.
-- **Fix**: first a bound in the player's `SeekTime`; then the real fix, in
-  the vcpkg port of FFmpeg: initialise both variables, as later FFmpeg
-  releases do (`vcpkg/ports/ffmpeg/0002-seek-binary-init.patch`, port version
-  2), and the bound removed.
-- **Files**: `cpp/core/movie/ffmpeg/DemuxFFmpeg.cpp`,
-  `vcpkg/ports/ffmpeg/0002-seek-binary-init.patch`, `portfile.cmake`,
-  `vcpkg.json`.
-- **Checked**: the crash was reproduced and then gone with a small test
-  program linked to the project's FFmpeg on the emulator; the title loop
-  runs for minutes. Why the player asked for that position in the first
-  place was not found. The fix concerns every format that uses this seek
-  function, the Fate games' included.
-
-## `Layer.modulate`
-
-Commits `bc3ec33`, `0a46ec5`.
-
-- **Symptom**: each opening of the settings screen raised six exceptions,
-  and the checkboxes had no tint when pressed.
-- **Cause**: KAGEX's options script calls `Layer.modulate` (from
-  `layerExImage`) without checking that it exists.
-- **Fix**: `Layer.modulate(hue, saturation, luminance)`, adapted from the
-  free source of [wamsoft/layerExImage](https://github.com/wamsoft/layerExImage)
-  (commit `3aff625`, licensed like the Kirikiri core) so that the arithmetic
-  matches the Windows plugin. That code takes its colour conversion from
-  CxImage; its notice is in `cpp/plugins/layerExImage.CxImage-LICENSE.txt`,
-  identical to the one wamsoft distributes. Two known differences with the
-  Windows plugin are written in the code: additive-alpha layers are
-  converted from premultiplied colour around the call, and results out of
-  range are clamped instead of wrapped to a byte.
-- **Files**: `cpp/plugins/layerExImage.cpp`,
-  `cpp/plugins/layerExImage.CxImage-LICENSE.txt` (new).
-- **Checked**: on the emulator, no exception, and the pressed tint is seen.
-  The Fate games do not link this plugin.
-
-## Text renderer: alignment and font size
-
-Commits `486364a`, `33b2451`.
-
-- **Symptom**: the captions of a choice were drawn in the top-left corner of
-  their buttons, across the frame, at the default size.
-- **Cause**: KAGEX passes `align`, `valign` and `fontsize` to the
-  `TextRender` plugin's `setDefault` and expects the caption centred; krkr2's
-  implementation ignored the three keys. The original plugin, disassembled to
-  check this, reads them in lower case: `align` 0 centres each line, 1
-  aligns it right, any other value leaves it; `valign` 0 centres the whole
-  block, 1 puts it at the bottom, any other value leaves it.
-- **Fix**: `align`, `valign` and `fontsize` are read, and the text is placed
-  once laid out. A second commit, after a review against the original, only
-  moves the text for the values 0 and 1; vertical text is not placed here.
-  The cutscene subtitles of this game go through the same call: they are now
-  drawn at the size (37) and centred as their files ask, where they were at
-  size 24 on the left before.
-- **Files**: `cpp/plugins/TextRender.cpp`.
-- **Checked**: on the emulator, captions centred, then each branch of the
-  choice followed to where they join again. The subtitles were not looked at on the emulator after this
-  change; on the phone no defect was noticed in them. The second
-  commit was compiled, not run (it only changes values this game does not
-  use, and vertical text). The plugin still reads some other style keys
-  under other names than the original (colours, line spacing, ruby sizes).
-  The Fate games do not use this plugin.
+- **Symptom**: a tap at the bottom right showed the quick menu and, in the
+  same tap, pressed the button under the finger (often "hide text"); after a
+  few taps on the click-wait mark the text window kept disappearing and
+  reappearing, which looked like a black screen; and one music cue of the
+  French script played nothing.
+- **Cause**: a tap arrives as move, press and release at once, and the window
+  handler runs before the layers, so a menu that appears on hover gets the
+  press of the tap that revealed it. Every move in a menu's area also
+  restarted its slide-in animation, and the menu buttons refuse to hide a
+  menu that is "moving"; with a finger the timer never got the chance to see
+  there was nothing to do. The music cue names its track by a translated
+  title that no file carries; it fails on Windows too.
+- **Fix**: a script, `tools/port/fata/Override2.tjs`, copied next to
+  `data.xp3`, which the game loads itself after creating its window. It wraps
+  the window's mouse handlers and the quick-menu button actions: a tap that
+  reveals a menu does nothing else; an animation whose menu is already in
+  place is finished at once with the game's own timer handler; the one
+  misnamed music title is mapped to its file. Only menus set to appear on
+  hover are watched. With a mouse nothing changes, because a move that
+  reveals a menu is never followed by a press in the same instant.
+  `check_refs.py` (lists the scenario file references no archive holds)
+  found the music cue; `make_icons.py` is described in chapter 9.
+- **Files**: `tools/port/fata/`.
+- **Checked**: on the emulator, first tap shows the menu, second tap acts;
+  five taps on the click-wait mark show, hide, restore, show, hide, never
+  stuck. The music fix shows in the log ("BGM: … -> …").
 
 ## Launcher icon
 
-Commit `4ce507f`.
+Commit `1c9f5d5` (the placeholder icon of `b1e1d79` was a light ring on
+violet, drawn for this port).
 
-- The `marco` flavor's adaptive icon: the game's English title logo, laid out
-  on three lines on a white background, kept within 90% of the visible area,
-  plus a monochrome layer and a legacy square icon. Chosen by the author
-  among several layouts. It is the game's artwork: see
-  [decisions](decisions.md#the-launcher-icon-uses-the-games-title-logo).
-- **Files**: `platforms/android/app/res-marco/mipmap-*/` (20 PNG).
-- **Checked**: on the emulator's launcher, readable and not cropped.
+- The `fata` flavor's adaptive icon: the "Fata Morgana" logo of the title
+  screen as foreground, on a blurred crop of the title screen's dark
+  background (no character art), a monochrome layer made of the logo's light
+  parts, and a legacy square icon. Chosen by the author among four layouts.
+  It is the game's artwork: see
+  [decisions](decisions.md#the-launcher-icon-uses-the-games-logo).
+- Made by `tools/port/fata/make_icons.py` from the title screen of the
+  player's files; with ffmpeg 9.1 it gives the same bytes as the committed
+  icons.
+- **Files**: `platforms/android/app/res-fata/mipmap-*/` (20 PNG).
+- **Checked**: built into the APK.

@@ -1,125 +1,132 @@
 # Decisions
 
-The choices made while porting Marco & The Galaxy Dragon, one per entry:
-context, options that were considered, the choice, why, and what follows
-from it. Where the record does not say which alternatives were weighed, the
-entry says so. Decisions common to the engine (krkr2 rather than another
-engine, one app per game, the player's files on shared storage, no keys in
-the code…) are in the
+The choices made while porting The House in Fata Morgana, one per entry:
+context, options that were considered, the choice, why, and what follows from
+it. Where the record does not say which alternatives were weighed, the entry
+says so. Decisions common to the engine (krkr2 rather than another engine, one
+app per game, the player's files on shared storage, no keys in the code…) are
+in the
 [Fate repository](https://github.com/voyevoda-atelier/fate-stay-night-hollow-ataraxia/blob/main/docs/port/decisions.md)
 and apply here too.
 
 ## Port the existing engine
 
-- **Context**: a feasibility study of the game (December 2026) looked at its
-  executable, archives, scripts and plugins.
-- **Options**: the study sorted games into three paths: an existing free
-  engine; a proprietary engine to reimplement; Unity or Unreal games. Which
-  engines other than krkr2 were weighed for this game is not recorded.
-- **Choice**: the first path, on the krkr2 fork already used for the Fate
-  games.
-- **Why**: on a first try krkr2 opened the game's archives and ran more than a
-  hundred of its compiled scripts unchanged before stopping on a Windows
-  dialog class; what was missing were plugins, start-up options and two
-  video defects, not an engine (see [the engine](engine.md#the-first-try)).
-- **Consequences**: every addition is an engine plugin or fix, most of them
-  useful to other Kirikiri Z games; the game's own files are used unchanged.
+- **Context**: the game is a Kirikiri 2 game, the family of Fate/stay night,
+  with unencrypted archives and plain-text scripts; its only Windows programs
+  are the executable and eight plugins.
+- **Options**: the krkr2 fork already used for three games. Running the
+  Windows version on the phone through a Windows compatibility layer is ruled
+  out by the author for every game (too much battery drain). No other engine
+  is recorded as weighed.
+- **Choice**: a `fata` flavor of the krkr2 fork.
+- **Why**: krkr2 runs Kirikiri 2 games natively; what this game needed was a
+  small plugin, a few window and font behaviours, and start-up options.
+- **Consequences**: the game's files are used unchanged; the engine changes
+  are available to other games.
 
-## One repository per game, built on the Fate port
+## One repository per game, built on the Marco & The Galaxy Dragon port
 
-- **Context**: the work for this game was done on a branch of the same fork
-  as the Fate games, and each published project is named after its game.
-- **Options**: a branch of the Fate repository; a new repository holding only
-  the changes; a new repository built on the Fate repository's history.
-- **Choice**: this repository, which starts from the published history of
-  the Fate repository and adds this game's commits.
+- **Context**: the work was done on a branch that continues the Marco &
+  The Galaxy Dragon branch of the same fork, and each published project is
+  named after its game.
+- **Options**: a branch of an existing repository; a new repository holding
+  only the changes; a new repository built on the published history.
+- **Choice**: this repository, which starts from the published history of the
+  Marco & The Galaxy Dragon repository (itself built on the Fate repository)
+  and adds this game's commits.
 - **Why**: one project per game, as the projects are presented to players;
   the shared history keeps every engine change traceable to the commit that
   made it.
-- **Consequences**: the Fate flavors, their tools and their launcher icons
-  are still in the tree; their documentation is not repeated
-  here but linked.
+- **Consequences**: the Fate and Marco flavors, their tools and their launcher
+  icons are still in the tree; their documentation is not repeated here but
+  linked.
 
-## Minigames: skipped in this version, adapted in a later one
+## Steam stays off, the way the game itself handles it
 
-- **Context**: the story starts two minigames, Unity programs for Windows
-  run as separate processes with an encrypted argument and shown in a child
-  window. The story does not use their result.
-- **Options**: for this version, a fake `Process` class (tried: the game's
-  argument encryption still failed) or taking over the tag that starts them
-  in a script patch. For the minigames themselves: rebuild them for Android
-  from the shipped programs (Mono builds, readable code), or rewrite them;
-  either way the result has to be handed back to the engine.
-- **Choice**: a first version without the minigames, with a provisional
-  skip in a script patch; adapting them stays planned for a later version.
-- **Why**: the author accepted a first version without the minigames to keep
-  it simple; no technical reason to give them up is known, so they are
-  deferred, not dropped.
-- **Consequences**: the warning at the top of the README; the skip is in
-  `tools/port/marco/patch2/execunityapp.tjs`.
+- **Context**: the game's scripts expect the Steam plugin either to load or
+  to fail; krkr2 builds none and never reports a failure.
+- **Options**: not recorded beyond the one taken. Upstream's Steam stand-in
+  (`cpp/plugins/steam`, not compiled) was not used.
+- **Choice**: the `fata` flavor sets `Steam` to void through the game's own
+  `-ovr` option, the state the game reaches on Windows when the plugin cannot
+  load.
+- **Why**: the game already knows how to run without Steam; nothing has to
+  pretend to be Steam.
+- **Consequences**: no achievements and no Steam Cloud; nothing in the port
+  touches the executable or a protection.
 
-## Ship the script patch as source, with its builder
+## Language from the phone, with a file to override it
 
-- **Context**: the skip lives in `patch2.xp3`, an archive the game mounts
-  after its own patch.
-- **Options**: commit the archive; commit the script and a builder.
-- **Choice**: the script (written for this port, it contains nothing from
-  the game) and `tools/port/marco/make_patch2.py`, which gives the same bytes
-  as the archive used in the tests.
-- **Why**: the script can be read and reviewed; the player builds the archive
-  once.
-- **Consequences**: one more step for the player (one command).
+- **Context**: the game has eight languages and takes the language from
+  Steam, which does not exist on Android.
+- **Options**: not recorded beyond the one taken.
+- **Choice**: the phone's (or the app's) language when the game has it,
+  English otherwise; a `language.txt` file next to the data overrides it.
+- **Why**: Steam gives the player's chosen language on Windows; the phone's
+  language is the closest equivalent, and the file allows any of the eight.
+- **Consequences**: changing language means editing a file and restarting;
+  saves made in one language are not listed in another (the game's naming).
 
-## Language: nothing to develop
+## Fix touch in the game's scripts, next to the data
 
-- **Context**: the Steam edition has French text and subtitles, but no French
-  interface.
-- **Options**: force a language in the app or in the script patch, or leave
-  the game's own choice.
-- **Choice**: no development; the player picks the language in the game's
-  settings. The only related change makes `getLangName` answer like the
-  Windows plugin, so that the first start follows the system's language.
-- **Why**: when the game already has the language, there is nothing to add.
-- **Consequences**: with French text, the menus are in English, as on
+- **Context**: a tap arrives as move, press and release at once, so menus
+  that appear on hover also receive the tap that reveals them.
+- **Options**: change the engine's event order, or handle it in the scripts.
+- **Choice**: a script, `Override2.tjs`, loaded by the game through a hook it
+  already has.
+- **Why**: only the scripts know which areas are menus and which buttons
+  belong to them; the game loads the file itself, so no archive has to be
+  built or modified.
+- **Consequences**: one more file to copy; the fix is readable and touches
+  nothing when a mouse is used.
+
+## Fix the misnamed music cue of the French script
+
+- **Context**: one music command of the French script names a track that no
+  file carries; the game plays nothing there, on Windows too.
+- **Options**: not recorded beyond the one taken.
+- **Choice**: map that title to the track's file in `Override2.tjs`.
+- **Why**: the fix costs one line and the intended track is clear from the
+  other languages.
+- **Consequences**: the French version plays music in a scene where the
+  Windows version is silent; the fix holds a two-word track title.
+
+## Engine behaviour changes only where a game asks for them
+
+- **Context**: showing small windows over the game and opening web addresses
+  change how the engine behaves for every game.
+- **Options**: change it for all flavors, or behind options.
+- **Choice**: behind options (`-subwindow=overlay`, `-shellurl=browser`) that
+  only the `fata` flavor sets. Fixes that only make krkr2 behave like Windows
+  for every game (a modal window hidden when its loop ends, the choice of a
+  font face, the `AdjustMoni` plugin) apply to every flavor.
+- **Why**: the other apps keep the behaviour they were checked with.
+- **Consequences**: another game that needs them has to set the options.
+
+## Yes/no boxes over the game, 1.5 times larger
+
+- **Context**: the yes/no box is 317×117 pixels with buttons of 50×25 at the
+  game's scale; on a phone a button that size is under 5 mm.
+- **Options**: the game's exact scale, or larger.
+- **Choice**: 1.5 times the game's scale, capped to the game's area, centred.
+- **Why**: buttons easy to touch.
+- **Consequences**: the box does not have the size or position it has on
   Windows.
 
-## Steam stays off
-
-- **Context**: the game's scripts link their Steam plugin (achievements,
-  Steam Cloud) only when the executable passes them a Steam option.
-- **Options**: not recorded beyond leaving the option out.
-- **Choice**: the app supplies every built-in option of the executable
-  except the Steam one.
-- **Why**: Steam and its Windows plugin do not exist on Android; without the
-  option the scripts skip them with no error.
-- **Consequences**: no achievements and no cloud saves; saves stay in the
-  game's folder on the phone.
-
-## Implement only the plugin functions the game reaches
-
-- **Context**: `PackinOne.dll` bundles fourteen plugins; five of them
-  (`layerExRaster`, `process`, `proxyfs`, `shrinkCopy`, `systemEx`) and the
-  saving side of data packs are not in krkr2.
-- **Options**: implement them all, or check which calls the game can reach.
-- **Choice**: implement what is reached. Every call to the missing functions
-  was traced in the game's scripts: each is checked first, inside an error
-  handler, or in code the game never runs.
-- **Why**: no visible effect for the player, and less untested code.
-- **Consequences**: another KAGEX game may need them.
-
-## The launcher icon uses the game's title logo
+## The launcher icon uses the game's logo
 
 - **Context**: each app is a launcher for one game. The rule of this project
-  is to publish no game content; the Fate port made the games' title logos
-  its single exception.
-- **Options**: upstream's krkr2 icon; a neutral icon; layouts of the game's
-  English title logo. Several layouts were shown to the author.
-- **Choice**: the title logo on three lines on a white background, chosen by
-  the author, as the single exception to the no-game-content rule, like the
-  Fate icons kept in this tree. No illustration, character art or screenshot
-  is included.
+  is to publish no game content; the Fate and Marco ports made the games'
+  title logos their single exception.
+- **Options**: upstream's krkr2 icon; the neutral placeholder used during the
+  port (a light ring on violet); four layouts made from the game's title
+  screen, shown to the author.
+- **Choice**: the "Fata Morgana" logo of the title screen on a blurred crop of
+  its dark background, chosen by the author, as the single exception to the
+  no-game-content rule. No character art or screenshot is included.
 - **Why**: the logo is what identifies the game on a phone's home screen.
 - **Consequences**: the logo belongs to the game's rights holders and is used
   only to identify the game; this project claims no right over it and will
   replace it with a neutral icon if they ask (see "Requests and feedback" in
-  the README). The script that made the icon is not included.
+  the README). `tools/port/fata/make_icons.py` makes it from the player's own
+  copy.

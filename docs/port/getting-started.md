@@ -1,26 +1,22 @@
 # Getting started
 
-How to go from this repository and your own copy of Marco & The Galaxy
-Dragon to the game running on an Android phone.
+How to go from this repository and your own copy of The House in Fata
+Morgana to the game running on an Android phone.
 
-> **The two minigames do not work in this version**: they are skipped and
-> the story goes on. See [the game page](games/marco-and-the-galaxy-dragon.md#the-two-minigames).
-
-There is no ready-made APK: you build the app yourself, once. The app needs
-an arm64 device (only `arm64-v8a` is built) with Android 10 or later
-(`minSdk` 29); it was tried on Android 17 only, on an emulator and on one
-foldable phone. The app was only ever built on macOS (Apple silicon).
+There is no ready-made APK: you build the app yourself, once. The app needs an
+arm64 device (`arm64-v8a`) with Android 10 or later (`minSdk` 29). The build
+steps are written for macOS (Apple silicon).
 
 ## What you need
 
-- An Android phone (arm64, Android 10 or later) with about 9 GB free for the
+- An Android phone (arm64, Android 10 or later) with about 1 GB free for the
   game files.
-- A computer to build the app and prepare the files, with Python 3 and `adb`
-  (Android platform tools), and a USB cable.
+- A computer to build the app and prepare the files, with `adb` (Android
+  platform tools) and a USB cable.
 - Your own copy of the **Steam edition** of the game, installed on a PC
-  ([Steam page](https://store.steampowered.com/app/1202540/)). This project
-  provides no game file and does not say where to get one. Only Steam build
-  6011021 was tried.
+  ([Steam page](https://store.steampowered.com/app/303310/)). This project
+  provides no game file and does not say where to get one. The port was made
+  with Steam build 26637318.
 
 ## 1. Build the app
 
@@ -31,96 +27,102 @@ up:
 ```bash
 source tools/port/android/android-env.sh   # macOS with Homebrew; see android.md otherwise
 ./platforms/android/gradlew -p ./platforms/android --console=plain \
-  -Pkrkr2.androidAbis=arm64-v8a assembleMarcoDebug
+  -Pkrkr2.androidAbis=arm64-v8a assembleFataDebug
 ```
 
 The first build has vcpkg build about a hundred libraries and takes long.
 The APK is
-`platforms/android/out/android/app/outputs/apk/marco/debug/krkr2-marco-1.5.0-arm64-v8a.apk`.
+`platforms/android/out/android/app/outputs/apk/fata/debug/krkr2-fata-1.5.0-arm64-v8a.apk`.
 
 ## 2. Install it
 
 Enable USB debugging on the phone, connect it, then:
 
 ```bash
-adb install -r platforms/android/out/android/app/outputs/apk/marco/debug/krkr2-marco-1.5.0-arm64-v8a.apk
+adb install -r platforms/android/out/android/app/outputs/apk/fata/debug/krkr2-fata-1.5.0-arm64-v8a.apk
 ```
 
-The app is called "Marco & The Galaxy Dragon".
+The app is called "The House in Fata Morgana".
 
-## 3. Build the script patch
+## 3. Prepare the game folder on the computer
+
+In one folder:
+
+- from the game's folder on the PC: `data.xp3`, the eight language archives
+  `data_en.xp3`, `data_fr.xp3`, `data_it.xp3`, `data_jp.xp3`, `data_ko.xp3`,
+  `data_pt-br.xp3`, `data_ru.xp3`, `data_zh.xp3`, and the whole `fonts/`
+  folder (26 files);
+- `Override2.tjs` from this repository (`tools/port/fata/Override2.tjs`), as
+  it is: the touch-screen fix
+  ([what it does](games/the-house-in-fata-morgana.md#the-touch-screen-fix-override2tjs));
+- optionally `language.txt`, see step 5.
+
+That is 36 files, about 0.9 GB. Not needed: `fata.exe`, `fata.cf`,
+`plugin/`, `steam_api.dll` (the app never runs or reads them). Your original
+files are not modified. Copy all eight language archives.
+
+## 4. Copy it to the phone
+
+The app looks for `/sdcard/FataMorgana/data.xp3`:
 
 ```bash
-python3 tools/port/marco/make_patch2.py patch2.xp3
+adb shell mkdir -p /sdcard/FataMorgana
+adb push <your folder>/. /sdcard/FataMorgana/
 ```
 
-It writes `patch2.xp3` and prints its SHA-256, which should be
-`618678ad4ab7807000e50b36de5b3643ec886ada1e080727c8f907e26c4c4507` (a
-different checksum is possible with another zlib and does not matter). It
-reads nothing from the game. Without it, the game's own script would try to
-start the Windows minigames and stop with a script error at that chapter
-(an earlier, incomplete stand-in failed there; running with no patch at all
-was not tried).
+Check that the sizes on the phone match (`adb shell ls -l /sdcard/FataMorgana`).
 
-## 4. Prepare the game folder on the computer
+## 5. First start and language
 
-In one folder, flat:
+Open the app. It asks for access to all files: grant it on the system screen
+that opens; the app restarts and starts the game. Grant it yourself on the
+phone, not with a script.
 
-- from the game's folder on the PC: the eleven archives `data.xp3`,
-  `patch.xp3`, `bgimage.xp3`, `fgimage.xp3`, `evimage.xp3`, `evimage2.xp3`,
-  `voice.xp3`, `video.xp3`, `video2.xp3`, `others.xp3`, `steam.xp3`, and the
-  whole `plugin/` folder (54 files);
-- `patch2.xp3` from step 3.
+The game picks its language when it starts: on Windows the language comes
+from Steam. Here it follows the phone's (or the app's) language when the game has it
+(Japanese, French, Italian, Korean, Portuguese, Russian, Chinese), English
+otherwise. To choose another one, put a file `language.txt` next to
+`data.xp3` whose first line is one of `en`, `fr`, `jp`, `it`, `ko`, `pt-br`,
+`ru`, `zh` (a plain text file; a UTF-8 byte order mark is ignored), and
+restart the app.
 
-Not needed: `minigame/`, the archives' `.sig` files, `steam_api.dll`. The
-folder tested also held `marco.exe` (never run); whether the game starts
-without it was not tried. Your original files are not modified.
+Saves are kept per language: after a change of language, the saves made in
+the other language are no longer listed. They are still on the phone and
+come back when you choose that language again.
 
-## 5. Copy it to the phone
+## 6. Playing with your fingers
 
-The app looks for `/sdcard/MarcoGalaxyDragon/data.xp3`:
-
-```bash
-adb shell mkdir -p /sdcard/MarcoGalaxyDragon
-adb push <your folder>/. /sdcard/MarcoGalaxyDragon/
-```
-
-About 8.8 GB; over USB this took a few minutes. Check that the sizes on the
-phone match (`adb shell ls -l /sdcard/MarcoGalaxyDragon`).
-
-## 6. First start
-
-Open the app. It asks for access to all files: grant it on the system
-screen that opens; the app restarts and starts the game. Grant it yourself
-on the phone, not with a script.
-
-The text language follows the phone's language if the game offers it
-(Japanese, English, Chinese, French), English otherwise; only French and
-English phones were tried. A phone set to traditional Chinese should start
-in simplified Chinese. Change the language in the game's settings. With
-French text the menus are in English, as on Windows.
+- A tap advances the text.
+- The quick menus slide in when the pointer enters their area (the command
+  menu at the bottom right). With a finger, **the first tap in that area only
+  shows the menu**; tap again to use a button.
+- The backlog does not close with a tap (as with a left click on Windows):
+  use the phone's Back gesture or button.
+- The yes/no boxes are shown over the game, enlarged so that their buttons
+  are easy to touch.
 
 ## 7. Saves
 
-Saves are written to `/sdcard/MarcoGalaxyDragon/savedata/`. To keep them,
-copy that folder (`adb pull /sdcard/MarcoGalaxyDragon/savedata`). Make a
-copy before reinstalling or updating the app with an APK signed by another
-key (an update signed with another key requires uninstalling the app).
+Saves are written to `/sdcard/FataMorgana/mangagamer/the house in fata morgana/`
+(file names `housedata_<language>_…`). With Japanese text the game's scripts
+choose another folder, under `/sdcard/FataMorgana/novectacle/`. To keep your saves, copy the
+folder (`adb pull "/sdcard/FataMorgana/mangagamer"`). Make a copy before
+reinstalling or updating the app with an APK signed by another key (that
+requires uninstalling the app).
 
 ## Troubleshooting
 
-Most rows below follow from how the game and the app are built; not all of
-them were reproduced.
+The rows below follow from how the game and the app are built.
 
 | What you see | What to check |
 |---|---|
-| The engine's file browser opens instead of the game | `data.xp3` is not in `/sdcard/MarcoGalaxyDragon/`, or file access was not granted (system settings, the app, "All files access"). |
-| The game stops with an error at start-up | An archive or the `plugin/` folder is missing, or an archive is incomplete (compare sizes). |
-| The game stops at the minigame chapter | `patch2.xp3` is missing from the folder. |
-| No characters on screen | `fgimage.xp3` is missing or incomplete. |
-| Cutscenes do not play | `video.xp3` or `video2.xp3` is missing or incomplete. |
+| The engine's file browser opens instead of the game | `data.xp3` is not in `/sdcard/FataMorgana/`, or file access was not granted (system settings, the app, "All files access"). |
+| The game stops with an error at start-up | An archive is missing or incomplete (compare sizes), or `language.txt` names a language whose archive is not there. |
+| Text in bold, or in a fallback font | The `fonts/` folder is missing or incomplete. |
+| Tapping at the bottom right hides the text, or the screen goes dark after a few taps | `Override2.tjs` is missing from `/sdcard/FataMorgana/`. |
+| Text in the wrong language | Put a `language.txt` next to `data.xp3` (step 5). |
+| Earlier saves are gone | They were made in another language: switch back with `language.txt`. |
 | No achievements, no Steam Cloud | Expected: Steam features are not available on Android. |
-| Text in the wrong language | Change it in the game's settings. |
 
 Problems not listed here: open an issue (see the README's "Requests and
 feedback").
