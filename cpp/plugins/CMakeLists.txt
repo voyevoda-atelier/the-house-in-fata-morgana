@@ -16,6 +16,7 @@ target_sources(${PROJECT_NAME} PRIVATE
     tjsDataPack.cpp
     AlphaMovie.cpp
     getLangName.cpp
+    AdjustMoni.cpp
     layerExImage.cpp
     varfile.cpp
     saveStruct.cpp
