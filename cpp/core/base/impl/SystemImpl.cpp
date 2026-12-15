@@ -78,7 +78,23 @@ tjs_int TVPGetOSBits() { return sizeof(void *) * 8; }
 //---------------------------------------------------------------------------
 // TVPShellExecute
 //---------------------------------------------------------------------------
+void TVPOpenUrlInBrowser(const std::string &url);
+
 bool TVPShellExecute(const ttstr &target, const ttstr &param) {
+    // A web address goes to the phone's browser, as ShellExecute sends it to
+    // the default browser on Windows. Only for the flavors that ask for it
+    // ("-shellurl=browser"); the others keep the old no-op.
+    {
+        tTJSVariant mode;
+        const std::string url = target.AsStdString();
+        if(TVPGetCommandLine(TJS_W("-shellurl"), &mode) &&
+           ttstr(mode) == TJS_W("browser") &&
+           (url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0)) {
+            TVPAddLog(ttstr(TJS_W("shellExecute: opening ")) + target);
+            TVPOpenUrlInBrowser(url);
+            return true;
+        }
+    }
     // open or execute target file
 //	ttstr file = TVPGetNativeName(TVPNormalizeStorageName(target));
 #if 0

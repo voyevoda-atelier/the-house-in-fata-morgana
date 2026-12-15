@@ -150,6 +150,10 @@ std::string TVPGetCurrentLanguage();
     // the game's scale instead (TVPWindow.cpp). Other flavors keep the old
     // behaviour.
     TVPSetCommandLine(TJS_W("-subwindow"), TJS_W("overlay"));
+
+    // The title screen's banner opens a web page through
+    // System.shellExecute(url), as Windows would in the default browser.
+    TVPSetCommandLine(TJS_W("-shellurl"), TJS_W("browser"));
 }
 
 static cocos2d::Size designResolutionSize(960, 640);
@@ -310,6 +314,12 @@ void TVPAppDelegate::initGLContextAttrs() {
     cocos2d::GLView::setGLContextAttrs(glContextAttrs);
 }
 
+
+// Opens a web address in the phone's browser (System.shellExecute, see
+// SystemImpl.cpp).
+void TVPOpenUrlInBrowser(const std::string &url) {
+    cocos2d::Application::getInstance()->openURL(url);
+}
 
 void TVPOpenPatchLibUrl() {
     cocos2d::Application::getInstance()->openURL(
