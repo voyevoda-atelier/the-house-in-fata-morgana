@@ -3,6 +3,7 @@
 #include <ft2build.h>
 #include FT_TRUETYPE_IDS_H
 #include FT_SFNT_NAMES_H
+#include FT_TRUETYPE_TABLES_H
 #include FT_FREETYPE_H
 #include "StorageIntf.h"
 #include "DebugIntf.h"
@@ -53,6 +54,34 @@ void TVPReleaseFontLibrary() {
         FT_Done_FreeType(TVPFontLibrary);
     }
 }
+//---------------------------------------------------------------------------
+// A family usually comes as several files carrying the same family name
+// (Regular, Bold, Italic...). Windows keeps them all and picks one by the
+// requested weight and slant; this table keeps one file per name, and used
+// to keep whichever came last, so the order in which a directory was listed
+// decided whether a game's text came out in the regular, bold or italic
+// face. Keep the face closest to an upright normal weight instead; bold and
+// italic text is then synthesised from it, as for single-file families.
+static int TVPFontFaceRank(FT_Face face) {
+    int weight = (face->style_flags & FT_STYLE_FLAG_BOLD) ? 700 : 400;
+    if(const auto *os2 =
+           static_cast<const TT_OS2 *>(FT_Get_Sfnt_Table(face, FT_SFNT_OS2)))
+        if(os2->version != 0xFFFF && os2->usWeightClass != 0)
+            weight = os2->usWeightClass;
+    const int distance = weight > 400 ? weight - 400 : 400 - weight;
+    return ((face->style_flags & FT_STYLE_FLAG_ITALIC) ? 1000 : 0) + distance;
+}
+
+static void TVPAddFontName(const ttstr &name,
+                           const TVPFontNamePathInfo &info) {
+    if(const TVPFontNamePathInfo *known = TVPFontNames.Find(name))
+        if(known->Rank < info.Rank)
+            return;
+    TVPFontNames.Add(name, info);
+    if(TVPFontSystem)
+        TVPFontSystem->NotifyFontAdded(name);
+}
+
 //---------------------------------------------------------------------------
 static int TVPInternalEnumFonts(
     FT_Byte *pBuf, int buflen, const ttstr &FontPath,
@@ -122,9 +151,8 @@ static int TVPInternalEnumFonts(
                 // could not be opened and fell back to the default font.
                 info.Index = i;
                 info.Getter = getter;
-                TVPFontNames.Add(fontname, info);
-                if(TVPFontSystem)
-                    TVPFontSystem->NotifyFontAdded(fontname);
+                info.Rank = TVPFontFaceRank(fontface);
+                TVPAddFontName(fontname, info);
                 addCount = 1;
             }
             /*if (!addCount)*/ {
@@ -133,9 +161,8 @@ static int TVPInternalEnumFonts(
                 info.Path = FontPath;
                 info.Index = i;
                 info.Getter = getter;
-                TVPFontNames.Add(fontname, info);
-                if(TVPFontSystem)
-                    TVPFontSystem->NotifyFontAdded(fontname);
+                info.Rank = TVPFontFaceRank(fontface);
+                TVPAddFontName(fontname, info);
             }
             ++faceCount;
         }

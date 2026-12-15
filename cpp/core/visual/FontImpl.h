@@ -14,6 +14,9 @@ struct TVPFontNamePathInfo {
     ttstr Path;
     std::function<tTJSBinaryStream *(TVPFontNamePathInfo *)> Getter;
     int Index{};
+    // Distance from an upright face of normal weight (0 = Regular); among
+    // faces registered under one name, the lowest is kept.
+    int Rank{};
 };
 TVPFontNamePathInfo *TVPFindFont(const ttstr &name);
 
