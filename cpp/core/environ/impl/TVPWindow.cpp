@@ -6,6 +6,8 @@
 #include "cocos2d/CocosWindowAccess.h"
 #include <cocos2d.h>
 #include <cocos-ext.h>
+#include <algorithm>
+#include <vector>
 #include <stdexcept>
 
 #include "cocos2d/MainScene.h"
@@ -20,6 +22,7 @@
 #include "RenderUtils.h"
 #include "RenderManager.h"
 #include "SystemImpl.h"
+#include "SysInitIntf.h"
 #include "vkdefine.h"
 
 tTJSNI_Window *TVPWindowLayer::TVPGetActiveWindow() {
@@ -510,16 +513,97 @@ void TVPWindowLayer::SetCurrentWindow(TVPWindowLayer *window) {
     UpdateImeMode();
 }
 
+static bool TVPSubWindowsAsOverlay() {
+    static int enabled = -1;
+    if(enabled < 0) {
+        tTJSVariant val;
+        enabled = TVPGetCommandLine(TJS_W("-subwindow"), &val) &&
+            ttstr(val) == TJS_W("overlay");
+    }
+    return enabled > 0;
+}
+
+TVPWindowLayer *TVPWindowLayer::FindMainWindowLayer() {
+    for(auto *w = _lastWindowLayer; w; w = w->_prevWindow)
+        if(w->tjsNativeInstance && w->tjsNativeInstance->IsMainWindow())
+            return w;
+    return nullptr;
+}
+
+bool TVPWindowLayer::IsOverlayWindow() const {
+    if(!TVPSubWindowsAsOverlay() || !tjsNativeInstance ||
+       tjsNativeInstance->IsMainWindow())
+        return false;
+    const TVPWindowLayer *main = FindMainWindowLayer();
+    if(!main || main == this)
+        return false;
+    const cocos2d::Size &own = getContentSize();
+    const cocos2d::Size &whole = main->getContentSize();
+    return own.width > 0 && own.height > 0 && own.width <= whole.width &&
+        own.height <= whole.height &&
+        (own.width < whole.width || own.height < whole.height);
+}
+
+void TVPWindowLayer::SetWindowMask(const tjs_uint8 *mask, tjs_int w,
+                                   tjs_int h) {
+    // Window.setMaskRegion: on a desktop the window keeps only the pixels of
+    // its primary layer whose alpha reaches the threshold. Shown here by a
+    // stencil, only for the flavors that overlay their dialog boxes (others
+    // fill the screen with the window, where a shape means nothing).
+    if(!TVPSubWindowsAsOverlay())
+        return;
+    if(!mask || w <= 0 || h <= 0) {
+        if(MaskClip) {
+            DrawSprite->retain();
+            DrawSprite->removeFromParent();
+            PrimaryLayerArea->addChild(DrawSprite);
+            DrawSprite->release();
+            MaskClip->removeFromParent();
+            MaskClip = nullptr;
+            MaskStencil = nullptr;
+        }
+        return;
+    }
+    std::vector<unsigned char> rgba(static_cast<size_t>(w) * h * 4, 0xff);
+    for(size_t i = 0, n = static_cast<size_t>(w) * h; i < n; ++i)
+        rgba[i * 4 + 3] = mask[i];
+    auto *tex = new cocos2d::Texture2D();
+    tex->initWithData(rgba.data(), rgba.size(),
+                      cocos2d::Texture2D::PixelFormat::RGBA8888, w, h,
+                      cocos2d::Size(w, h));
+    tex->autorelease();
+    if(!MaskClip) {
+        MaskStencil = cocos2d::Sprite::createWithTexture(tex);
+        MaskStencil->setAnchorPoint(cocos2d::Vec2(0, 1)); // top-left
+        MaskClip = cocos2d::ClippingNode::create(MaskStencil);
+        MaskClip->setAlphaThreshold(0.5f);
+        DrawSprite->retain();
+        DrawSprite->removeFromParent();
+        MaskClip->addChild(DrawSprite);
+        DrawSprite->release();
+        PrimaryLayerArea->addChild(MaskClip);
+    } else {
+        MaskStencil->setTexture(tex);
+        MaskStencil->setTextureRect(cocos2d::Rect(0, 0, w, h));
+    }
+    ResetDrawSprite();
+}
+
 void TVPWindowLayer::BringToFront() {
     if(!tjsNativeInstance)
         return;
     if(_currentWindowLayer != this) {
-        if(_currentWindowLayer) {
+        const bool overlay = IsOverlayWindow();
+        // An overlay leaves the window below it on screen, as a dialog box
+        // leaves the game visible behind it on a desktop.
+        if(_currentWindowLayer && !overlay) {
             const cocos2d::Size &size = _currentWindowLayer->getViewSize();
             _currentWindowLayer->setPosition(cocos2d::Vec2(size.width, 0));
         }
         SetCurrentWindow(this);
         setPosition(cocos2d::Vec2::ZERO);
+        if(overlay)
+            RecalcPaintBox(); // follow the main window's current scale
     }
 }
 
@@ -590,6 +674,8 @@ void TVPWindowLayer::ResetDrawSprite() const {
         DrawSprite->setTextureRect(
             cocos2d::Rect(0, 0, LayerWidth, LayerHeight));
         DrawSprite->setPosition(cocos2d::Vec2(0, size.height));
+        if(MaskStencil)
+            MaskStencil->setPosition(cocos2d::Vec2(0, size.height));
         PrimaryLayerArea->setContentSize(size);
         PrimaryLayerArea->setScale(scale);
     }
@@ -601,6 +687,32 @@ void TVPWindowLayer::RecalcPaintBox() {
     ResetDrawSprite();
     cocos2d::Size size = getViewSize();
     cocos2d::Size contSize = getContentSize();
+    if(IsOverlayWindow()) {
+        // Centred over the main window (dialog boxes centre themselves on
+        // it; positions set by scripts are ignored by this port), at one
+        // and a half times the main window's scale so that the buttons stay
+        // easy to touch (a 25-pixel-high button is under 5 mm at the game's
+        // scale on a phone), without going past the game's own area.
+        TVPWindowLayer *main = FindMainWindowLayer();
+        const cocos2d::Size &mainSize = main->getContentSize();
+        float scale = main->getZoomScale() * 1.5f;
+        scale = std::min(
+            scale,
+            std::min(mainSize.width / contSize.width,
+                     mainSize.height / contSize.height) *
+                main->getZoomScale());
+        cocos2d::Vec2 offset = main->getContentOffset();
+        offset.x += (mainSize.width * main->getZoomScale() -
+                     contSize.width * scale) / 2;
+        offset.y += (mainSize.height * main->getZoomScale() -
+                     contSize.height * scale) / 2;
+        setMinScale(scale);
+        setMaxScale(scale);
+        setZoomScale(scale);
+        setContentOffset(offset);
+        updateInset();
+        return;
+    }
     float r = size.width / size.height;
     float R = contSize.width / contSize.height;
     float scale;

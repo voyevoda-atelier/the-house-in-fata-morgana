@@ -8,6 +8,7 @@
 //---------------------------------------------------------------------------
 // "Window" TJS Class implementation
 //---------------------------------------------------------------------------
+#include <vector>
 #include "tjsCommHead.h"
 
 // #define DIRECTDRAW_VERSION 0x0300
@@ -1819,6 +1820,58 @@ void tTJSNI_Window::SetMaskRegion(tjs_int threshold) {
         TVPThrowExceptionMessage(TVPWindowHasNoLayer);
     //	Form->SetMaskRegion(
     //((tTJSNI_Layer*)lay)->CreateMaskRgn((tjs_uint)threshold) );
+    // As CreateMaskRgn on Windows: keep the pixels of the primary layer
+    // whose alpha is at least the threshold.
+    tTVPBaseTexture *img = lay->GetMainImage();
+    if(!img)
+        return;
+    const tjs_int w = (tjs_int)img->GetWidth(), h = (tjs_int)img->GetHeight();
+    if(w <= 0 || h <= 0)
+        return;
+    std::vector<tjs_uint8> mask(static_cast<size_t>(w) * h);
+    for(tjs_int y = 0; y < h; ++y) {
+        const tjs_uint32 *line =
+            static_cast<const tjs_uint32 *>(img->GetScanLine(y));
+        for(tjs_int x = 0; x < w; ++x)
+            mask[static_cast<size_t>(y) * w + x] =
+                (tjs_int)(line[x] >> 24) >= threshold ? 0xff : 0;
+    }
+    _form->SetWindowMask(mask.data(), w, h);
+    if(!_form->UsesWindowMask())
+        return;
+    // The window is drawn scaled with smoothing, so the colour of a cut-away
+    // pixel bleeds into its kept neighbours (a light outline where a dialog
+    // image keeps white transparent pixels). Give each cut-away pixel next
+    // to the shape the colour of a kept neighbour; they stay invisible.
+    bool changed = false;
+    for(tjs_int y = 0; y < h; ++y) {
+        tjs_uint32 *line = static_cast<tjs_uint32 *>(img->GetScanLineForWrite(y));
+        for(tjs_int x = 0; x < w; ++x) {
+            if(mask[static_cast<size_t>(y) * w + x])
+                continue;
+            for(tjs_int dy = -1; dy <= 1; ++dy) {
+                const tjs_int ny = y + dy;
+                if(ny < 0 || ny >= h)
+                    continue;
+                const tjs_uint32 *nline =
+                    static_cast<const tjs_uint32 *>(img->GetScanLine(ny));
+                tjs_int dx = -1;
+                for(; dx <= 1; ++dx) {
+                    const tjs_int nx = x + dx;
+                    if(nx >= 0 && nx < w && mask[static_cast<size_t>(ny) * w + nx]) {
+                        line[x] = (line[x] & 0xff000000) |
+                            (nline[nx] & 0x00ffffff);
+                        changed = true;
+                        break;
+                    }
+                }
+                if(dx <= 1)
+                    break;
+            }
+        }
+    }
+    if(changed)
+        lay->Update(false);
 }
 //---------------------------------------------------------------------------
 void tTJSNI_Window::RemoveMaskRegion() {

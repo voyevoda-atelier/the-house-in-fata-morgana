@@ -143,6 +143,13 @@ std::string TVPGetCurrentLanguage();
     // "-ovr" option, evaluated just before first.ks, restores the outcome
     // of a failed link.
     TVPSetCommandLine(TJS_W("-ovr"), TJS_W("global.Steam = void"));
+
+    // The game's yes/no box is a small borderless window that Windows shows
+    // over the game. The port otherwise fills the screen with any window, so
+    // the box was stretched across a black screen. Show it over the game at
+    // the game's scale instead (TVPWindow.cpp). Other flavors keep the old
+    // behaviour.
+    TVPSetCommandLine(TJS_W("-subwindow"), TJS_W("overlay"));
 }
 
 static cocos2d::Size designResolutionSize(960, 640);

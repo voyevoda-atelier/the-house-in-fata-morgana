@@ -112,7 +112,11 @@ public:
     [[nodiscard]] tTVPBorderStyle GetBorderStyle() const { return bsNone; }
     void SetTrapKey(bool b) {}
     [[nodiscard]] bool GetTrapKey() const { return false; }
-    void RemoveMaskRegion() {}
+    // Shape of the window: one alpha byte per pixel of the primary layer
+    // (0 = cut away, 255 = kept), or nullptr for a plain rectangle.
+    virtual void SetWindowMask(const tjs_uint8 *mask, tjs_int w, tjs_int h) {}
+    [[nodiscard]] virtual bool UsesWindowMask() const { return false; }
+    void RemoveMaskRegion() { SetWindowMask(nullptr, 0, 0); }
     void SetMouseCursorState(tTVPMouseCursorState mcs) {
         MouseCursorState = mcs;
     }

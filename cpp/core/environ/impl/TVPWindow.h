@@ -12,6 +12,9 @@
 #include "ui/ConsoleWindow.h"
 
 class TVPWindowManagerOverlay;
+namespace cocos2d {
+class ClippingNode;
+}
 
 class TVPWindowLayer : public cocos2d::extension::ScrollView,
                        public iWindowLayer {
@@ -50,6 +53,10 @@ private:
     tjs_int ActualZoomNumer; // Zooming factor numerator (actual)
     cocos2d::Sprite *DrawSprite = nullptr;
     Node *PrimaryLayerArea = nullptr;
+    // Window.setMaskRegion (overlay flavors only): DrawSprite clipped by a
+    // stencil made from the primary layer's alpha.
+    cocos2d::ClippingNode *MaskClip = nullptr;
+    cocos2d::Sprite *MaskStencil = nullptr;
     int LayerWidth = 0, LayerHeight = 0;
     // iTVPTexture2D *DrawTexture = nullptr;
     TVPWindowLayer *_prevWindow, *_nextWindow;
@@ -186,6 +193,18 @@ public:
     void ResetDrawSprite() const;
 
     void RecalcPaintBox();
+
+    // A secondary window smaller than the main window (a dialog box) is shown
+    // over the main window at the main window's scale, as on a desktop,
+    // instead of filling the screen. Only when the "-subwindow" option is
+    // "overlay" (set by the flavors whose games need it).
+    bool IsOverlayWindow() const;
+
+    static TVPWindowLayer *FindMainWindowLayer();
+
+    void SetWindowMask(const tjs_uint8 *mask, tjs_int w, tjs_int h) override;
+
+    bool UsesWindowMask() const override { return MaskClip != nullptr; }
 
     void SetWidth(tjs_int w) override;
 
