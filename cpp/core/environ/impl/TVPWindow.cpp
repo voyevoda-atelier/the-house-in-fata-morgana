@@ -549,6 +549,14 @@ void TVPWindowLayer::ShowWindowAsModal() {
         }
     }
     in_mode_ = false;
+    // As on Windows (VCL ShowModal), a modal window is hidden when its modal
+    // loop ends, and the window below it becomes current again. KAG's stock
+    // YesNoDialog invalidates its window right after showModal(), which hid
+    // the difference; a game that keeps one dialog window and reuses it
+    // (The House in Fata Morgana) was left with the closed dialog on screen
+    // and receiving all input.
+    if(tjsNativeInstance && isVisible())
+        SetVisible(false);
 }
 
 void TVPWindowLayer::SetVisible(bool bVisible) {
