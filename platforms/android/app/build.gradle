@@ -37,6 +37,10 @@ android {
             dimension 'game'
             applicationId 'org.github.krkr2.marco'
         }
+        fata {
+            dimension 'game'
+            applicationId 'org.github.krkr2.fata'
+        }
     }
 
     defaultConfig {
@@ -128,6 +132,9 @@ android {
         }
         marco {
             res.srcDirs = ['res-marco']
+        }
+        fata {
+            res.srcDirs = ['res-fata']
         }
 
     }

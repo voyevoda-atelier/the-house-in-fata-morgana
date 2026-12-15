@@ -1,4 +1,5 @@
 #include "TVPLog.h"
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -55,6 +56,8 @@
         return "FateHollowAtaraxia";
     if(PackageEndsWith(".marco"))
         return "MarcoGalaxyDragon";
+    if(PackageEndsWith(".fata"))
+        return "FataMorgana";
     return "FateStayNight";
 }
 
@@ -79,13 +82,74 @@
     }
 }
 
+std::string TVPGetCurrentLanguage();
+
+// The House in Fata Morgana picks its language archive (data_<code>.xp3)
+// from the "-language" option, and failing that from Steam.getLanguage(),
+// which our Steam stand-in answers with "English". On Windows Steam gives
+// the language chosen in the Steam client; here the phone's language plays
+// that part. A file "language.txt" next to data.xp3 holding one of the
+// game's codes (en, fr, jp, it, ko, pt-br, ru, zh) overrides it.
+[[maybe_unused]] static void ApplyFataOptions(const std::string &gameFile) {
+    if(!PackageEndsWith(".fata"))
+        return;
+    std::string language, source;
+    const size_t slash = gameFile.find_last_of('/');
+    if(slash != std::string::npos) {
+        const std::string path = gameFile.substr(0, slash) + "/language.txt";
+        if(FILE *f = fopen(path.c_str(), "rb")) {
+            char buf[64];
+            const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+            fclose(f);
+            for(size_t i = 0; i < n; ++i) {
+                const unsigned char c = (unsigned char)buf[i];
+                if(c == '\n' || c == '\r')
+                    break;
+                if(c > ' ')
+                    language += (char)c;
+            }
+            if(!language.empty())
+                source = path;
+        }
+    }
+    if(language.empty()) {
+        // Android locale "fr_FR", "ja_JP", "pt_BR"... -> the game's codes.
+        std::string code;
+        for(char c : TVPGetCurrentLanguage()) {
+            if(c == '_' || c == '-')
+                break;
+            code += (char)std::tolower((unsigned char)c);
+        }
+        static const struct {
+            const char *locale, *game;
+        } table[] = {
+            { "ja", "jp" }, { "fr", "fr" }, { "it", "it" }, { "ko", "ko" },
+            { "pt", "pt-br" }, { "ru", "ru" }, { "zh", "zh" },
+        };
+        language = "en";
+        for(const auto &entry : table)
+            if(code == entry.locale)
+                language = entry.game;
+        source = "system locale " + TVPGetCurrentLanguage();
+    }
+    G_CoreLog.info("Game language: {} (from {})", language, source);
+    TVPSetCommandLine(TJS_W("-language"), ttstr(language.c_str()));
+
+    // Initialize.tjs links krkrsteam.dll inside a try block and, when the
+    // link throws, sets global.Steam to void so that the achievement code
+    // (achievements.ks, called by first.ks) skips Steam. krkr2 builds no
+    // Steam plugin and its Plugins.link never throws, so Steam would stay
+    // undefined and achievements.ks would stop the game. The game's own
+    // "-ovr" option, evaluated just before first.ks, restores the outcome
+    // of a failed link.
+    TVPSetCommandLine(TJS_W("-ovr"), TJS_W("global.Steam = void"));
+}
+
 static cocos2d::Size designResolutionSize(960, 640);
 
 extern std::thread::id TVPMainThreadID;
 
 bool TVPCheckStartupArg();
-
-std::string TVPGetCurrentLanguage();
 
 void TVPAppDelegate::applicationWillEnterForeground() {
     TVPOnHostForeground();
@@ -216,6 +280,8 @@ bool TVPAppDelegate::applicationDidFinishLaunching() {
                     break;
                 }
             }
+            if(!bundledGame.empty())
+                ApplyFataOptions(bundledGame);
             if(!bundledGame.empty() &&
                TVPMainScene::GetInstance()->startupFrom(bundledGame)) {
                 G_CoreLog.info("Direct game startup: {}", bundledGame);
