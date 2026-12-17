@@ -24,7 +24,8 @@ there.
 6. [Small windows over the game, with their shape](#small-windows-over-the-game-with-their-shape)
 7. [Web addresses open in the browser](#web-addresses-open-in-the-browser)
 8. [The touch-screen fix (`Override2.tjs`)](#the-touch-screen-fix-override2tjs)
-9. [Launcher icon](#launcher-icon)
+9. [60 frames per second by default](#60-frames-per-second-by-default)
+10. [Launcher icon](#launcher-icon)
 
 ---
 
@@ -203,11 +204,26 @@ Commit `7e5f749` (with its two tools).
   hover are watched. With a mouse nothing changes, because a move that
   reveals a menu is never followed by a press in the same instant.
   `check_refs.py` (lists the scenario file references no archive holds)
-  found the music cue; `make_icons.py` is described in chapter 9.
+  found the music cue; `make_icons.py` is described in chapter 10.
 - **Files**: `tools/port/fata/`.
 - **Checked**: on the emulator, first tap shows the menu, second tap acts;
   five taps on the click-wait mark show, hide, restore, show, hide, never
   stuck. The music fix shows in the log ("BGM: … -> …").
+
+## 60 frames per second by default
+
+Commit `f3c70a8`.
+
+- **Cause**: the engine was limited to 30 frames per second, kept with
+  `Thread.sleep` (`Cocos2dxRenderer.java`), which does not follow the
+  display. The motion looked uneven in another game on this engine.
+- **Fix**: `fps_limit` defaults to 60, in every flavor: the sleep is skipped
+  and the display sets the pace.
+- **Files**: `cpp/core/environ/ConfigManager/PreferenceDefaults.inc`,
+  `cpp/core/environ/cocos2d/AppDelegate.cpp`, `cpp/core/environ/cocos2d/MainScene.cpp`.
+- **Checked**: on the emulator, the game's opening runs at 60.1 pictures per
+  second, one at every refresh. With the old limit, another game on this
+  engine ran there at 28.6 to 29.5, unevenly.
 
 ## Launcher icon
 

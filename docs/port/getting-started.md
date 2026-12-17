@@ -123,6 +123,14 @@ The rows below follow from how the game and the app are built.
 | Text in the wrong language | Put a `language.txt` next to `data.xp3` (step 5). |
 | Earlier saves are gone | They were made in another language: switch back with `language.txt`. |
 | No achievements, no Steam Cloud | Expected: Steam features are not available on Android. |
+| The phone gets too warm | Lower the frame rate: put a file named `Kirikiroid2Preference.xml` next to `data.xp3` (below) and restart the app. |
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<GlobalPreference>
+    <Item key="fps_limit" value="30"/>
+</GlobalPreference>
+```
 
 Problems not listed here: open an issue (see the README's "Requests and
 feedback").
